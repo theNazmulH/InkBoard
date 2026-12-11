@@ -1,7 +1,7 @@
 {
  "manifest_version": 3,
  "name": "InkBoard – Personal Web Annotator",
- "version": "2.6.0",
+ "version": "2.7.3",
  "description": "Draw, point, number and explain anything on webpages.",
  "permissions": [
   "activeTab",

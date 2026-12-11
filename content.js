@@ -4,6 +4,8 @@
 
   const I = {
     paper:'<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h8"/>',
+    grid:'<path d="M4 4h16v16H4zM9 4v16M15 4v16M4 9h16M4 15h16"/>',
+    plain:'<rect x="4" y="4" width="16" height="16" rx="2"/>',
     off:'<circle cx="12" cy="12" r="8"/><path d="M6 18L18 6"/>', dot:'<circle cx="12" cy="12" r="5" fill="currentColor"/>',
     ring:'<circle cx="12" cy="12" r="8" stroke-width="3"/>', spotlight:'<path fill="currentColor" fill-rule="evenodd" d="M3 3h18v18H3zM12 7a5 5 0 100 10 5 5 0 000-10z"/>',
     select:'<path d="M5 6V4h12v2M11 4v10M8 14h6"/><path d="M4 19h16" stroke="#eab308" stroke-width="4"/>',
@@ -26,21 +28,19 @@
     board:'<path d="M3 4h18v12H3zM8 21l4-5 4 5"/>', prev:'<path d="M15 5l-7 7 7 7"/>', next:'<path d="M9 5l7 7-7 7"/>',
     png:'<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', min:'<path d="M5 18h14"/>', close:'<path d="M6 6l12 12M18 6L6 18"/>'
   };
-  const NAMES = {paper:"Ruled paper (U)",move:"Move a mark; Delete key removes it (V)",fade:"Fading ink (F)",sessions:"Sessions",cursor:"Use page (C)",pen:"Pen (P)",marker:"Highlighter (H)",line:"Line (I)",arrow:"Arrow (A)",wavy:"Wavy arrow, like a ray (4)",curve:"Curved arrow; drag the way it should bend (5)",rect:"Box (R)",ellipse:"Circle (O)",text:"Text note (S)",number:"Number marker (N)",select:"Text highlighter (T)",shapes:"Shapes",style:"Color and size",more:"More",rotate:"Horizontal / vertical",eraser:"Eraser (E)",pointer:"Pointer style",off:"No pointer",dot:"Dot",ring:"Ring",spotlight:"Spotlight",laser:"Laser (L)",undo:"Undo (Z)",redo:"Redo (Y)",reset:"Restart numbers at 1",clear:"Clear all",eye:"Hide / show marks (X)",board:"Whiteboard (W)",prev:"Previous board page",next:"Next / new board page",png:"Save screenshot as PNG",min:"Minimize (M)",close:"Close"};
+  const PAPER_MODES = ["ruled", "grid", "plain"];
+  const PAPER_LABELS = { ruled: "Ruled paper", grid: "Graph paper", plain: "Plain board" };
+  const NAMES = {paper:"Board page style: Ruled / Graph / Plain (U)",move:"Move a mark; Delete key removes it (V)",fade:"Fading ink (F)",sessions:"Sessions",cursor:"Use page (C)",pen:"Pen (P)",marker:"Highlighter (H)",line:"Line (I)",arrow:"Arrow (A)",wavy:"Wavy arrow, like a ray (4)",curve:"Curved arrow; drag the way it should bend (5)",rect:"Box (R)",ellipse:"Circle (O)",text:"Text note (S)",number:"Number marker (N)",select:"Text highlighter (T)",shapes:"Shapes",style:"Color and size",more:"More",rotate:"Horizontal / vertical",eraser:"Eraser (E)",pointer:"Pointer style",off:"No pointer",dot:"Dot",ring:"Ring",spotlight:"Spotlight",laser:"Laser (L)",undo:"Undo (Z)",redo:"Redo (Y)",reset:"Restart numbers at 1",clear:"Clear all",eye:"Hide / show marks (X)",board:"Whiteboard (W)",prev:"Previous board page",next:"Next / new board page",png:"Save screenshot as PNG",min:"Minimize (M)",close:"Close"};
   for (const [k,v] of Object.entries({off:"0",dot:"1",ring:"2",spotlight:"3",reset:"J",clear:"K",png:"G",sessions:"B",rotate:"D",prev:",",next:".",style:"Q color, [ ] size",close:"Alt+Shift+A"})) NAMES[k]+=` (${v})`;
   const SHAPES = ["line","arrow","wavy","curve","rect","ellipse"];
   const TOOLS = ["cursor","pen","marker",...SHAPES,"text","number","select","move","eraser"];
   const unit = (a,b) => { const d=Math.hypot(b[0]-a[0],b[1]-a[1])||1; return [(b[0]-a[0])/d,(b[1]-a[1])/d]; };
   const waveHead = size => 14+size*1.6;
-  // Squiggle from a to b. A whole number of half-waves, so both ends sit exactly on the line.
-  // The wave calms down over the last stretch so it enters the arrowhead cleanly.
   function wavePts(a,b,size) {
     const len=Math.hypot(b[0]-a[0],b[1]-a[1]), [ux,uy]=unit(a,b), amp=4+size*1.2, n=Math.max(2,Math.round(len/(10+size*2.5))), steps=Math.max(24,Math.ceil(len/3)), calm=Math.min(len*.4,waveHead(size)*1.6);
     return Array.from({length:steps+1},(_,i)=>{ const t=i/steps, w=amp*Math.sin(Math.PI*n*t)*Math.min(1,(1-t)*len/calm); return [a[0]+(b[0]-a[0])*t-uy*w,a[1]+(b[1]-a[1])*t+ux*w]; });
   }
   const bez = (a,k,b,n=32) => Array.from({length:n+1},(_,i)=>{ const t=i/n, u=1-t; return [u*u*a[0]+2*u*t*k[0]+t*t*b[0],u*u*a[1]+2*u*t*k[1]+t*t*b[1]]; });
-  // Control point of a curved arrow: follows how far and to which side the pointer wandered from the straight line.
-  // A nearly straight drag gets a default bow, so the tool always draws a curve.
   function bend(a,b,path) {
     const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy)||1, nx=-dy/len, ny=dx/len;
     let best=0;
@@ -53,12 +53,16 @@
   const blank = () => ({items:[], undo:[], redo:[], g:0});
 
   let host, bar, bubble, cv, fx, c, f, info;
-  let ruled=true, vertical=false, shape="rect", hl="#facc15", fly=null, tool="cursor", pointer="off", laser=false, color="#ef4444", size=4;
+  let paperMode="ruled", vertical=false, shape=null, hl="#facc15", fly=null, tool="cursor", pointer="off", laser=false, color="#ef4444", size=4;
   let web=blank(), boards=[blank()], bi=0, board=false, hidden=false;
   let fading=false, temps=[], picked=null, grab=null, box=null, panel=null, cur=null, erasing=null, mouse=null, trail=[], pos={x:60,y:14}, raf=0;
   const page = () => board ? boards[bi] : web;
   const off = () => board ? {x:0,y:0} : {x:scrollX,y:scrollY};
   const pt = e => [e.clientX+off().x, e.clientY+off().y];
+
+  function paperIcon() {
+    return paperMode === "grid" ? svg("grid") : paperMode === "plain" ? svg("plain") : svg("paper");
+  }
 
   async function open() {
     host = document.createElement("div");
@@ -76,7 +80,7 @@
       svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
       hr{flex:none;border:0;margin:3px;background:#0000001f;width:1px;height:20px} .v hr{width:20px;height:1px}
       #grip{flex:none;padding:2px 4px;color:#a1a1aa;font:14px system-ui;user-select:none}
-      #info{color:#71717a;font:11px system-ui}
+      #info{color:#71717a;font:11px system-ui;padding:0 4px;white-space:nowrap}
       input[type=color]{width:28px;height:28px;border:0;padding:0;background:none} input[type=range]{width:90px;accent-color:#18181b}
       .sw{width:20px;height:20px;border-radius:50%;margin:0 2px;border:1px solid #0002;box-sizing:border-box}
       #pointer button{display:flex;gap:6px;width:auto;padding:0 8px;font:12px system-ui} .float{position:fixed;box-sizing:border-box;pointer-events:auto}
@@ -115,8 +119,9 @@
     drag(bar); drag(bubble, () => minimize(false));
     cv.onpointerdown=down; cv.onpointermove=move; cv.onpointerup=cv.onpointercancel=up;
     try {
-      const d = await chrome.storage.local.get([key,"ib2:boards","ib2:pos","ib2:vertical","ib2:ruled"]);
-      ruled=d["ib2:ruled"]!==false;
+      const d = await chrome.storage.local.get([key,"ib2:boards","ib2:pos","ib2:vertical","ib2:paper","ib2:ruled"]);
+      if (PAPER_MODES.includes(d["ib2:paper"])) paperMode=d["ib2:paper"];
+      else if (d["ib2:ruled"]===false) paperMode="plain";
       vertical=!!d["ib2:vertical"];
       if (d[key]) web={...blank(),...d[key]};
       if (d["ib2:boards"]) boards=d["ib2:boards"].map(p=>({...blank(),...p}));
@@ -164,22 +169,25 @@
     el.style.left=Math.max(4,Math.min(x,innerWidth-el.offsetWidth-4))+"px";
     el.style.top=Math.max(4,Math.min(y,innerHeight-el.offsetHeight-4))+"px";
   }
-  function ui() {
+function ui() {
     bar.classList.toggle("v",vertical);
     const q=k=>host.shadowRoot.querySelector(`[data-k="${k}"]`);
-    q("shapes").innerHTML=svg(SHAPES.includes(tool)?(shape=tool):shape);
+    if (SHAPES.includes(tool)) shape=tool;
+    q("shapes").innerHTML=svg(SHAPES.includes(tool) ? tool : "shapes");
+    q("paper").innerHTML=paperIcon();
+    q("paper").title=`Board page: ${PAPER_LABELS[paperMode]} (U to cycle)`;
     q("pointer").innerHTML=svg(pointer==="off"?"pointer":pointer);
     q("pointer").title="Pointer: "+NAMES[pointer];
     bubble.innerHTML=svg(laser?"laser":tool);
     q("style").style.color=tool==="select"?hl:color;
     for (const b of host.shadowRoot.querySelectorAll("button[data-k]")) {
       const k=b.dataset.k;
-      b.classList.toggle("on", k===tool || k===pointer || (k==="shapes"&&SHAPES.includes(tool)) || (k==="pointer"&&pointer!=="off") || (k==="laser"&&laser) || (k==="board"&&board) || (k==="eye"&&hidden) || (k==="fade"&&fading) || (k==="paper"&&ruled));
+      b.classList.toggle("on", k===tool || k===pointer || (k==="shapes"&&SHAPES.includes(tool)) || (k==="pointer"&&pointer!=="off") || (k==="laser"&&laser) || (k==="board"&&board) || (k==="eye"&&hidden) || (k==="fade"&&fading) || (k==="paper"&&paperMode!=="plain"));
       if (k==="prev"||k==="next"||k==="paper") b.hidden=!board;
     }
     cv.style.pointerEvents = tool==="cursor"&&!board || tool==="select" ? "none" : "auto";
     cv.style.cursor = tool==="cursor" ? "default" : "crosshair";
-    info.textContent = board ? `${bi+1}/${boards.length}` : "";
+    info.textContent = board ? `${bi+1}/${boards.length} · ${PAPER_LABELS[paperMode]}` : "";
     draw(); place();
   }
   function save() {
@@ -208,7 +216,10 @@
     else if (k==="reset") { p.g++; save(); }
     else if (k==="clear" && p.items.length) commit([]);
     else if (k==="eye") hidden=!hidden;
-    else if (k==="paper") { ruled=!ruled; chrome.storage.local.set({"ib2:ruled":ruled}); }
+    else if (k==="paper") {
+      paperMode=PAPER_MODES[(PAPER_MODES.indexOf(paperMode)+1)%PAPER_MODES.length];
+      chrome.storage.local.set({"ib2:paper":paperMode,"ib2:ruled":paperMode!=="plain"});
+    }
     else if (k==="color") {
       const list=["#ef4444","#facc15","#22c55e","#3b82f6","#a855f7","#18181b"], next=v=>list[(list.indexOf(v)+1)%list.length];
       if (tool==="select") hl=next(hl); else color=next(color);
@@ -273,7 +284,6 @@
       draw();
     }
   }
-  // Note pen: steadied points; width follows stylus pressure, or writing speed with a mouse.
   function ink(e) {
     const events=e.getCoalescedEvents?.();
     for (const m of events?.length ? events : [e]) {
@@ -292,26 +302,27 @@
     }
     if (cur) {
       const {path,...o}=cur; cur=null;
-      // A click without dragging must not leave an invisible zero-length shape behind.
       if (SHAPES.includes(o.t) && Math.hypot(o.p[1][0]-o.p[0][0],o.p[1][1]-o.p[0][1])<4) return draw();
       if (fading) { temps.push({...o,at:performance.now(),pg:page()}); draw(); } else commit([...page().items,o]);
     }
   }
   function textW(o) { c.save(); c.font=`bold ${Math.max(16,o.size*4)}px Arial`; const w=c.measureText(o.text).width; c.restore(); return w; }
-  // Eraser removes whole marks it touches.
   function hit(o,q) {
     const r=size*2+6;
     const seg=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy)};
     let [a,b]=o.p, pts=o.p;
-      if (o.t==="number") return Math.hypot(q[0]-a[0],q[1]-a[1])<r+10+o.size;
-      if (o.t==="text") { const h=Math.max(16,o.size*4); return q[0]>a[0]-r&&q[0]<a[0]+textW(o)+r&&q[1]>a[1]-h-r&&q[1]<a[1]+r; }
-      if (o.t==="hl") return q[0]>a[0]-r&&q[0]<b[0]+r&&q[1]>a[1]-r&&q[1]<b[1]+r;
-      if (o.t==="rect") pts=[a,[b[0],a[1]],b,[a[0],b[1]],a];
-      if (o.t==="wavy") pts=wavePts(a,b,o.size);
-      if (o.t==="curve") pts=bez(a,o.p[2]||a,b);
-      if (o.t==="ellipse") pts=Array.from({length:41},(_,i)=>[(a[0]+b[0])/2+(b[0]-a[0])/2*Math.cos(i*Math.PI/20),(a[1]+b[1])/2+(b[1]-a[1])/2*Math.sin(i*Math.PI/20)]);
-      const w=r+(o.t==="marker"?o.size*2:o.size/2);
-      return pts.some((v,i)=>i&&seg(pts[i-1],v)<w);
+    if (o.t==="number") return Math.hypot(q[0]-a[0],q[1]-a[1])<r+10+o.size;
+    if (o.t==="text") { const h=Math.max(16,o.size*4); return q[0]>a[0]-r&&q[0]<a[0]+textW(o)+r&&q[1]>a[1]-h-r&&q[1]<a[1]+r; }
+    if (o.t==="hl") {
+      const minX=Math.min(a[0],b[0]), maxX=Math.max(a[0],b[0]), minY=Math.min(a[1],b[1]), maxY=Math.max(a[1],b[1]);
+      return q[0]>minX-r&&q[0]<maxX+r&&q[1]>minY-r&&q[1]<maxY+r;
+    }
+    if (o.t==="rect") pts=[a,[b[0],a[1]],b,[a[0],b[1]],a];
+    if (o.t==="wavy") pts=wavePts(a,b,o.size);
+    if (o.t==="curve") pts=bez(a,o.p[2]||a,b);
+    if (o.t==="ellipse") pts=Array.from({length:41},(_,i)=>[(a[0]+b[0])/2+(b[0]-a[0])/2*Math.cos(i*Math.PI/20),(a[1]+b[1])/2+(b[1]-a[1])/2*Math.sin(i*Math.PI/20)]);
+    const w=r+(o.t==="marker"?o.size*2:o.size/2);
+    return pts.some((v,i)=>i&&seg(pts[i-1],v)<w);
   }
   function erase(q) {
     const left=page().items.filter(o=>!hit(o,q));
@@ -322,7 +333,7 @@
     box?.blur();
     const el=box=document.createElement("input"), target=page(), style={color,size};
     el.className="float"; el.placeholder="Type, then press Enter";
-    el.style.cssText=`left:${Math.max(0,Math.min(e.clientX,innerWidth-260))}px;top:${e.clientY-20}px;color:${color};font:bold ${Math.max(16,size*4)}px Arial`;
+    el.style.cssText=`left:${Math.max(8,Math.min(e.clientX,innerWidth-268))}px;top:${Math.max(8,Math.min(e.clientY-20,innerHeight-40))}px;color:${color};font:bold ${Math.max(16,size*4)}px Arial`;
     let done=false;
     const finish=keep=>{
       if (done) return; done=true;
@@ -381,6 +392,25 @@
     });
   }
 
+  function drawBoardBg() {
+    c.fillStyle="#fff";
+    c.fillRect(0,0,innerWidth,innerHeight);
+    if (paperMode === "ruled") {
+      c.fillStyle="#cfe0f5";
+      for (let y=72;y<innerHeight;y+=32) c.fillRect(0,y,innerWidth,1);
+      c.fillStyle="#f5b5b5";
+      c.fillRect(64,0,1,innerHeight);
+    } else if (paperMode === "grid") {
+      const step = 24;
+      c.fillStyle="#e2e8f0";
+      for (let x=step;x<innerWidth;x+=step) c.fillRect(x,0,1,innerHeight);
+      for (let y=step;y<innerHeight;y+=step) c.fillRect(0,y,innerWidth,1);
+      c.fillStyle="#cbd5e1";
+      for (let x=step*5;x<innerWidth;x+=step*5) c.fillRect(x,0,1,innerHeight);
+      for (let y=step*5;y<innerHeight;y+=step*5) c.fillRect(0,y,innerWidth,1);
+    }
+  }
+
   function resize() {
     if (!host) return;
     const d=devicePixelRatio||1;
@@ -390,11 +420,7 @@
   function draw() {
     if (!host) return;
     c.clearRect(0,0,innerWidth,innerHeight);
-    if (board) { c.fillStyle="#fff"; c.fillRect(0,0,innerWidth,innerHeight); }
-    if (board && ruled) {
-      c.fillStyle="#cfe0f5"; for (let y=72;y<innerHeight;y+=32) c.fillRect(0,y,innerWidth,1);
-      c.fillStyle="#f5b5b5"; c.fillRect(64,0,1,innerHeight);
-    }
+    if (board) drawBoardBg();
     if (hidden) return;
     c.save(); c.translate(-off().x,-off().y);
     const now=performance.now(), pg=page();
@@ -421,7 +447,6 @@
         for (const s of [-.5,.5]) { c.moveTo(...b); c.lineTo(b[0]-h*Math.cos(g+s),b[1]-h*Math.sin(g+s)); }
       }
       if (o.t==="curve") {
-        // Stroke thickens toward a solid head, like a hand-drawn pointer.
         const k=o.p[2]||[(a[0]+b[0])/2,(a[1]+b[1])/2], len=Math.hypot(b[0]-a[0],b[1]-a[1]);
         const h=Math.min(14+o.size*2.2,len*.45), [tx,ty]=unit(k,b), pts=bez(a,k,b,40);
         while (pts.length>1 && Math.hypot(pts[pts.length-1][0]-b[0],pts[pts.length-1][1]-b[1])<h*.8) pts.pop();
@@ -451,7 +476,6 @@
     }
     c.restore();
   }
-  // Pointer and laser layer
   function loop() {
     f.clearRect(0,0,innerWidth,innerHeight);
     const now=performance.now(); trail=trail.filter(t=>now-t.at<700);
@@ -487,7 +511,6 @@
   let queued=0;
   addEventListener("scroll", () => { queued||=requestAnimationFrame(() => { queued=0; draw(); }); }, true);
   addEventListener("resize", resize);
-  // Highlight exactly the selected text, one box per line of each text node.
   function highlight() {
     const sel=getSelection();
     if (!host || tool!=="select" || board || !sel.rangeCount || sel.isCollapsed) return;
@@ -511,10 +534,13 @@
       e.preventDefault(); e.stopPropagation();
       commit(page().items.filter(o=>o!==picked)); picked=null; draw(); return;
     }
+    if (host && e.key==="Escape" && !box) {
+      if (panel) { sessions(false); return; }
+      if (fly) { flyout(null); return; }
+    }
     const combo=e.altKey&&e.shiftKey;
     if (combo && e.code==="KeyA") { e.preventDefault(); toggle(); return; }
     if (!host || e.ctrlKey || e.metaKey || (e.altKey&&!combo) || e.repeat) return;
-    // Single keys must never steal typing from a text field.
     const el=e.composedPath()[0];
     if (!combo && (e.shiftKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
     const k=e.code==="Escape" ? (tool!=="cursor"&&"cursor") : {KeyM:"min",KeyU:"paper",Digit0:"off",Digit1:"dot",Digit2:"ring",Digit3:"spotlight",Digit4:"wavy",Digit5:"curve",KeyQ:"color",BracketLeft:"smaller",BracketRight:"bigger",KeyJ:"reset",KeyK:"clear",KeyG:"png",KeyB:"sessions",KeyD:"rotate",Comma:"prev",Period:"next",KeyC:"cursor",KeyP:"pen",KeyH:"marker",KeyT:"select",KeyE:"eraser",KeyS:"text",KeyN:"number",KeyI:"line",KeyA:"arrow",KeyR:"rect",KeyO:"ellipse",KeyV:"move",KeyL:"laser",KeyF:"fade",KeyW:"board",KeyX:"eye",KeyZ:"undo",KeyY:"redo"}[e.code];

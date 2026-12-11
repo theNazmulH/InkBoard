@@ -33,7 +33,7 @@ If updating, remove or reload the old version, then refresh open tabs.
 M minimize / restore, P pen, T text highlighter, E eraser, H marker, S text note, N number, I line, A arrow, R box, O circle, V move, L laser, F fading ink, W whiteboard, X hide, Z undo, Y redo, C or Esc use page. 1 dot, 2 ring, 3 spotlight, 0 no pointer, 4 wavy arrow, 5 curved arrow, Q next color, [ ] size, J restart numbers, K clear all, G screenshot, B sessions, D toolbar layout, comma / period board pages. Alt+Shift+A opens / closes.
 
 ## Whiteboard
-The pen writes smooth, variable-width ink. U switches ruled notebook lines on or off.
+The pen writes smooth, variable-width ink. **U** cycles the whiteboard background between **Ruled paper** (default), **Graph paper**, and **Plain board**.
 
 ## Limits
 - Marks follow page scrolling, not inner scrolling panels or layout changes.

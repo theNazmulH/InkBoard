@@ -3,6 +3,7 @@
   window.__ib2 = true;
 
   const I = {
+    paper:'<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h8"/>',
     off:'<circle cx="12" cy="12" r="8"/><path d="M6 18L18 6"/>', dot:'<circle cx="12" cy="12" r="5" fill="currentColor"/>',
     ring:'<circle cx="12" cy="12" r="8" stroke-width="3"/>', spotlight:'<path fill="currentColor" fill-rule="evenodd" d="M3 3h18v18H3zM12 7a5 5 0 100 10 5 5 0 000-10z"/>',
     select:'<path d="M5 6V4h12v2M11 4v10M8 14h6"/><path d="M4 19h16" stroke="#eab308" stroke-width="4"/>',
@@ -24,7 +25,7 @@
     board:'<path d="M3 4h18v12H3zM8 21l4-5 4 5"/>', prev:'<path d="M15 5l-7 7 7 7"/>', next:'<path d="M9 5l7 7-7 7"/>',
     png:'<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', min:'<path d="M5 18h14"/>', close:'<path d="M6 6l12 12M18 6L6 18"/>'
   };
-  const NAMES = {move:"Move a mark; Delete key removes it (V)",fade:"Fading ink (F)",sessions:"Sessions",cursor:"Use page (C)",pen:"Pen (P)",marker:"Highlighter (H)",line:"Line (I)",arrow:"Arrow (A)",rect:"Box (R)",ellipse:"Circle (O)",text:"Text note (S)",number:"Number marker (N)",select:"Text highlighter (T)",shapes:"Shapes",style:"Color and size",more:"More",rotate:"Horizontal / vertical",eraser:"Eraser (E)",pointer:"Pointer style",off:"No pointer",dot:"Dot",ring:"Ring",spotlight:"Spotlight",laser:"Laser (L)",undo:"Undo (Z)",redo:"Redo (Y)",reset:"Restart numbers at 1",clear:"Clear all",eye:"Hide / show marks (X)",board:"Whiteboard (W)",prev:"Previous board page",next:"Next / new board page",png:"Save screenshot as PNG",min:"Minimize (M)",close:"Close"};
+  const NAMES = {paper:"Ruled paper (U)",move:"Move a mark; Delete key removes it (V)",fade:"Fading ink (F)",sessions:"Sessions",cursor:"Use page (C)",pen:"Pen (P)",marker:"Highlighter (H)",line:"Line (I)",arrow:"Arrow (A)",rect:"Box (R)",ellipse:"Circle (O)",text:"Text note (S)",number:"Number marker (N)",select:"Text highlighter (T)",shapes:"Shapes",style:"Color and size",more:"More",rotate:"Horizontal / vertical",eraser:"Eraser (E)",pointer:"Pointer style",off:"No pointer",dot:"Dot",ring:"Ring",spotlight:"Spotlight",laser:"Laser (L)",undo:"Undo (Z)",redo:"Redo (Y)",reset:"Restart numbers at 1",clear:"Clear all",eye:"Hide / show marks (X)",board:"Whiteboard (W)",prev:"Previous board page",next:"Next / new board page",png:"Save screenshot as PNG",min:"Minimize (M)",close:"Close"};
   for (const [k,v] of Object.entries({off:"0",dot:"1",ring:"2",spotlight:"3",reset:"J",clear:"K",png:"G",sessions:"B",rotate:"D",prev:",",next:".",style:"Q color, [ ] size",close:"Alt+Shift+A"})) NAMES[k]+=` (${v})`;
   const TOOLS = ["cursor","pen","marker","line","arrow","rect","ellipse","text","number","select","move","eraser"];
   const svg = k => `<svg viewBox="0 0 24 24">${I[k]}</svg>`;
@@ -32,7 +33,7 @@
   const blank = () => ({items:[], undo:[], redo:[], g:0});
 
   let host, bar, bubble, cv, fx, c, f, info;
-  let vertical=false, shape="rect", hl="#facc15", fly=null, tool="cursor", pointer="off", laser=false, color="#ef4444", size=4;
+  let ruled=true, vertical=false, shape="rect", hl="#facc15", fly=null, tool="cursor", pointer="off", laser=false, color="#ef4444", size=4;
   let web=blank(), boards=[blank()], bi=0, board=false, hidden=false;
   let fading=false, temps=[], picked=null, grab=null, box=null, panel=null, cur=null, erasing=null, mouse=null, trail=[], pos={x:60,y:14}, raf=0;
   const page = () => board ? boards[bi] : web;
@@ -78,7 +79,7 @@
     add(s.getElementById("shapes"),"line arrow rect ellipse");
     add(s.getElementById("pointer"),"off dot ring spotlight");
     for (const b of s.querySelectorAll("#pointer button")) b.append(NAMES[b.dataset.k]);
-    add(s.getElementById("more"),"eye reset clear png sessions rotate close");
+    add(s.getElementById("more"),"paper eye reset clear png sessions rotate close");
     const st=s.getElementById("style");
     const setColor = v => { if (tool==="select") hl=v; else color=v; ui(); };
     for (const v of ["#ef4444","#facc15","#22c55e","#3b82f6","#a855f7","#18181b"]) {
@@ -94,7 +95,8 @@
     drag(bar); drag(bubble, () => minimize(false));
     cv.onpointerdown=down; cv.onpointermove=move; cv.onpointerup=cv.onpointercancel=up;
     try {
-      const d = await chrome.storage.local.get([key,"ib2:boards","ib2:pos","ib2:vertical"]);
+      const d = await chrome.storage.local.get([key,"ib2:boards","ib2:pos","ib2:vertical","ib2:ruled"]);
+      ruled=d["ib2:ruled"]!==false;
       vertical=!!d["ib2:vertical"];
       if (d[key]) web={...blank(),...d[key]};
       if (d["ib2:boards"]) boards=d["ib2:boards"].map(p=>({...blank(),...p}));
@@ -152,8 +154,8 @@
     q("style").style.color=tool==="select"?hl:color;
     for (const b of host.shadowRoot.querySelectorAll("button[data-k]")) {
       const k=b.dataset.k;
-      b.classList.toggle("on", k===tool || k===pointer || (k==="shapes"&&["line","arrow","rect","ellipse"].includes(tool)) || (k==="pointer"&&pointer!=="off") || (k==="laser"&&laser) || (k==="board"&&board) || (k==="eye"&&hidden) || (k==="fade"&&fading));
-      if (k==="prev"||k==="next") b.hidden=!board;
+      b.classList.toggle("on", k===tool || k===pointer || (k==="shapes"&&["line","arrow","rect","ellipse"].includes(tool)) || (k==="pointer"&&pointer!=="off") || (k==="laser"&&laser) || (k==="board"&&board) || (k==="eye"&&hidden) || (k==="fade"&&fading) || (k==="paper"&&ruled));
+      if (k==="prev"||k==="next"||k==="paper") b.hidden=!board;
     }
     cv.style.pointerEvents = tool==="cursor"&&!board || tool==="select" ? "none" : "auto";
     cv.style.cursor = tool==="cursor" ? "default" : "crosshair";
@@ -186,6 +188,7 @@
     else if (k==="reset") { p.g++; save(); }
     else if (k==="clear" && p.items.length) commit([]);
     else if (k==="eye") hidden=!hidden;
+    else if (k==="paper") { ruled=!ruled; chrome.storage.local.set({"ib2:ruled":ruled}); }
     else if (k==="color") {
       const list=["#ef4444","#facc15","#22c55e","#3b82f6","#a855f7","#18181b"], next=v=>list[(list.indexOf(v)+1)%list.length];
       if (tool==="select") hl=next(hl); else color=next(color);
@@ -225,11 +228,14 @@
       draw();
     }
     else if (tool==="eraser") { erasing=page().items; erase(p); }
-    else cur={t:tool,p:[p,p],color,size};
+    else {
+      cur={t:tool,p:[p,p],color,size};
+      if (board && tool==="pen") Object.assign(cur,{note:true,p:[[...p,1],[...p,1]],ms:e.timeStamp});
+    }
   }
   function move(e) {
     if (grab) {
-      const q=pt(e), o={...grab.o,p:grab.o.p.map(v=>[v[0]+q[0]-grab.p[0],v[1]+q[1]-grab.p[1]])};
+      const q=pt(e), o={...grab.o,p:grab.o.p.map(v=>[v[0]+q[0]-grab.p[0],v[1]+q[1]-grab.p[1],...v.slice(2)])};
       page().items=erasing.map(i=>i===grab.o?o:i); picked=o; draw();
     }
     else if (erasing) erase(pt(e));
@@ -241,8 +247,19 @@
         if (cur.t==="rect"||cur.t==="ellipse") { const m=Math.max(Math.abs(dx),Math.abs(dy)); q=[a[0]+m*(Math.sign(dx)||1),a[1]+m*(Math.sign(dy)||1)]; }
         else { const g=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4, d=Math.hypot(dx,dy); q=[a[0]+d*Math.cos(g),a[1]+d*Math.sin(g)]; }
         cur.p=[a,q];
-      } else if (free) cur.p.push(q); else cur.p[1]=q;
+      } else if (cur.note) ink(e); else if (free) cur.p.push(q); else cur.p[1]=q;
       draw();
+    }
+  }
+  // Note pen: steadied points; width follows stylus pressure, or writing speed with a mouse.
+  function ink(e) {
+    const events=e.getCoalescedEvents?.();
+    for (const m of events?.length ? events : [e]) {
+      const [x,y,w]=cur.p[cur.p.length-1], q=pt(m);
+      const nx=x+(q[0]-x)*.65, ny=y+(q[1]-y)*.65;
+      const speed=Math.hypot(nx-x,ny-y)/Math.max(8,m.timeStamp-cur.ms);
+      const want=m.pointerType==="pen" ? .35+m.pressure*1.3 : Math.max(.55,Math.min(1.35,1.35-speed*.5));
+      cur.p.push([nx,ny,w*.7+want*.3]); cur.ms=m.timeStamp;
     }
   }
   function up() {
@@ -344,6 +361,10 @@
     if (!host) return;
     c.clearRect(0,0,innerWidth,innerHeight);
     if (board) { c.fillStyle="#fff"; c.fillRect(0,0,innerWidth,innerHeight); }
+    if (board && ruled) {
+      c.fillStyle="#cfe0f5"; for (let y=72;y<innerHeight;y+=32) c.fillRect(0,y,innerWidth,1);
+      c.fillStyle="#f5b5b5"; c.fillRect(64,0,1,innerHeight);
+    }
     if (hidden) return;
     c.save(); c.translate(-off().x,-off().y);
     const now=performance.now(), pg=page();
@@ -353,7 +374,16 @@
       const fa=o.at?Math.max(0,Math.min(1,(4000-(now-o.at))/1000)):1;
       c.globalAlpha=fa; c.beginPath();
       if (o.t==="marker") { c.globalAlpha=fa*.3; c.lineWidth=o.size*4; }
-      if (o.t==="pen"||o.t==="marker") { c.moveTo(...a); o.p.forEach(v=>c.lineTo(...v)); }
+      if (o.note) {
+        c.arc(a[0],a[1],o.size*a[2]/2,0,7); c.fill();
+        let from=a;
+        for (let i=1;i<o.p.length;i++) {
+          const v=o.p[i], end=i===o.p.length-1 ? v : [(v[0]+o.p[i+1][0])/2,(v[1]+o.p[i+1][1])/2];
+          c.beginPath(); c.lineWidth=o.size*(v[2]??1); c.moveTo(from[0],from[1]); c.quadraticCurveTo(v[0],v[1],end[0],end[1]); c.stroke(); from=end;
+        }
+        c.beginPath();
+      }
+      else if (o.t==="pen"||o.t==="marker") { c.moveTo(...a); o.p.forEach(v=>c.lineTo(...v)); }
       if (o.t==="line"||o.t==="arrow") { c.moveTo(...a); c.lineTo(...b); }
       if (o.t==="arrow") {
         const g=Math.atan2(b[1]-a[1],b[0]-a[0]), h=12+o.size;
@@ -444,7 +474,7 @@
     // Single keys must never steal typing from a text field.
     const el=e.composedPath()[0];
     if (!combo && (e.shiftKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-    const k=e.code==="Escape" ? (tool!=="cursor"&&"cursor") : {KeyM:"min",Digit0:"off",Digit1:"dot",Digit2:"ring",Digit3:"spotlight",KeyQ:"color",BracketLeft:"smaller",BracketRight:"bigger",KeyJ:"reset",KeyK:"clear",KeyG:"png",KeyB:"sessions",KeyD:"rotate",Comma:"prev",Period:"next",KeyC:"cursor",KeyP:"pen",KeyH:"marker",KeyT:"select",KeyE:"eraser",KeyS:"text",KeyN:"number",KeyI:"line",KeyA:"arrow",KeyR:"rect",KeyO:"ellipse",KeyV:"move",KeyL:"laser",KeyF:"fade",KeyW:"board",KeyX:"eye",KeyZ:"undo",KeyY:"redo"}[e.code];
+    const k=e.code==="Escape" ? (tool!=="cursor"&&"cursor") : {KeyM:"min",KeyU:"paper",Digit0:"off",Digit1:"dot",Digit2:"ring",Digit3:"spotlight",KeyQ:"color",BracketLeft:"smaller",BracketRight:"bigger",KeyJ:"reset",KeyK:"clear",KeyG:"png",KeyB:"sessions",KeyD:"rotate",Comma:"prev",Period:"next",KeyC:"cursor",KeyP:"pen",KeyH:"marker",KeyT:"select",KeyE:"eraser",KeyS:"text",KeyN:"number",KeyI:"line",KeyA:"arrow",KeyR:"rect",KeyO:"ellipse",KeyV:"move",KeyL:"laser",KeyF:"fade",KeyW:"board",KeyX:"eye",KeyZ:"undo",KeyY:"redo"}[e.code];
     if (!k || (!board && (k==="prev"||k==="next"))) return;
     e.preventDefault(); e.stopPropagation(); act(k);
   }, true);

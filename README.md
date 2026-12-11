@@ -25,6 +25,9 @@ If updating, remove or reload the old version, then refresh open tabs.
 ## Keys (while InkBoard is open and you are not typing in a field)
 M minimize / restore, P pen, T text highlighter, E eraser, H marker, S text note, N number, I line, A arrow, R box, O circle, V move, L laser, F fading ink, W whiteboard, X hide, Z undo, Y redo, C or Esc use page. 1 dot, 2 ring, 3 spotlight, 0 no pointer, Q next color, [ ] size, J restart numbers, K clear all, G screenshot, B sessions, D toolbar layout, comma / period board pages. Alt+Shift+A opens / closes.
 
+## Whiteboard
+The pen writes smooth, variable-width ink. U switches ruled notebook lines on or off.
+
 ## Limits
 - Marks follow page scrolling, not inner scrolling panels or layout changes.
 - Drawings saved by version 1 are not loaded.

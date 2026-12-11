@@ -1,4 +1,4 @@
-# InkBoard 2.2
+# InkBoard 2.6
 Local webpage annotator for teaching. No accounts, no network.
 
 ## Install / update
@@ -22,8 +22,15 @@ If updating, remove or reload the old version, then refresh open tabs.
 - Horizontal or vertical toolbar: More (⋯) > layout button.
 - Text highlighter (Alt+Shift+T): select text and it is highlighted.
 
+## New in 2.6
+- Wavy arrow (key 4, Shapes menu): a squiggly ray with an arrowhead, good for sunlight, heat or sound.
+- Curved arrow (key 5, Shapes menu): a tapered curve with a solid head. Drag the way you want it to bend: drag in an arc and the arrow follows that arc and side. A straight drag gives a default bow.
+- Both snap to 45-degree angles while Shift is held, and can be moved and erased like other marks.
+- A click without dragging no longer leaves an invisible zero-length shape.
+- Text marks are now grabbed and erased by their real width.
+
 ## Keys (while InkBoard is open and you are not typing in a field)
-M minimize / restore, P pen, T text highlighter, E eraser, H marker, S text note, N number, I line, A arrow, R box, O circle, V move, L laser, F fading ink, W whiteboard, X hide, Z undo, Y redo, C or Esc use page. 1 dot, 2 ring, 3 spotlight, 0 no pointer, Q next color, [ ] size, J restart numbers, K clear all, G screenshot, B sessions, D toolbar layout, comma / period board pages. Alt+Shift+A opens / closes.
+M minimize / restore, P pen, T text highlighter, E eraser, H marker, S text note, N number, I line, A arrow, R box, O circle, V move, L laser, F fading ink, W whiteboard, X hide, Z undo, Y redo, C or Esc use page. 1 dot, 2 ring, 3 spotlight, 0 no pointer, 4 wavy arrow, 5 curved arrow, Q next color, [ ] size, J restart numbers, K clear all, G screenshot, B sessions, D toolbar layout, comma / period board pages. Alt+Shift+A opens / closes.
 
 ## Whiteboard
 The pen writes smooth, variable-width ink. U switches ruled notebook lines on or off.

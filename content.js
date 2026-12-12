@@ -52,6 +52,9 @@
   const key = "ib2:" + location.href.split("#")[0];
   const blank = () => ({items:[], undo:[], redo:[], g:0});
 
+  const NOTE_FONT = '"IBNoteHand","IBNoteBangla","Bradley Hand","Comic Sans MS","Segoe Script","Chalkboard SE","Caveat","Noto Sans Bengali","Kalpurush","Siyam Rupali",cursive,sans-serif';
+  const noteFont = size => `${Math.max(32, size * 6)}px ${NOTE_FONT}`;
+
   let host, bar, bubble, cv, fx, c, f, info;
   let paperMode="ruled", vertical=false, shape=null, hl="#facc15", fly=null, tool="cursor", pointer="off", laser=false, color="#ef4444", size=4;
   let web=blank(), boards=[blank()], bi=0, board=false, hidden=false;
@@ -68,7 +71,14 @@
     host = document.createElement("div");
     host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
     const s = host.attachShadow({mode:"open"});
+    const handUrl = chrome.runtime.getURL("fonts/Caveat-VariableFont_wght.ttf");
+    const banglaUrl = chrome.runtime.getURL("fonts/Galada-Regular.ttf");
+    const fontFaceCss = `
+      @font-face{font-family:"IBNoteHand";src:url("${handUrl}");font-weight:100 900;font-style:normal}
+      @font-face{font-family:"IBNoteBangla";src:url("${banglaUrl}");font-weight:400;font-style:normal}
+    `;
     s.innerHTML = `<style>
+      ${fontFaceCss}
       canvas{position:fixed;inset:0;width:100vw;height:100vh}
       #fx{pointer-events:none}
       #bar,#bubble,.fly{position:fixed;box-sizing:border-box;pointer-events:auto;background:#fffffff2;color:#27272a;border:1px solid #0000001a;box-shadow:0 8px 30px #0000002e;backdrop-filter:blur(12px)}
@@ -84,7 +94,8 @@
       input[type=color]{width:28px;height:28px;border:0;padding:0;background:none} input[type=range]{width:90px;accent-color:#18181b}
       .sw{width:20px;height:20px;border-radius:50%;margin:0 2px;border:1px solid #0002;box-sizing:border-box}
       #pointer button{display:flex;gap:6px;width:auto;padding:0 8px;font:12px system-ui} .float{position:fixed;box-sizing:border-box;pointer-events:auto}
-      input.float{background:#fff;border:1px dashed #6366f1;border-radius:6px;padding:2px 6px;width:260px}
+      input.float{background:transparent;border:0;outline:none;box-shadow:none;padding:0;min-width:12px;width:auto;font-family:${NOTE_FONT}!important;animation:ibBlink 1s step-end infinite}
+      @keyframes ibBlink{50%{caret-color:transparent}}
       div.float{top:50%;left:50%;transform:translate(-50%,-50%);width:min(420px,92vw);max-height:70vh;overflow:auto;background:#fff;color:#27272a;padding:14px;border-radius:14px;border:1px solid #0000001a;box-shadow:0 12px 40px #0004;font:13px system-ui}
       div.float button{display:inline-block;width:auto;height:auto;padding:6px 10px;background:#f4f4f5;margin:2px}
       .row{display:flex;align-items:center;margin-top:6px}.row span{flex:1;overflow-wrap:anywhere}
@@ -115,6 +126,16 @@
     pick.oninput = () => setColor(pick.value); range.oninput = () => size=+range.value;
     info = s.getElementById("info");
     document.documentElement.append(host);
+    for (const [family, url, opt] of [
+      ["IBNoteHand", handUrl, {}],
+      ["IBNoteBangla", banglaUrl, { weight: "400" }]
+    ]) {
+      try {
+        const ff = new FontFace(family, `url("${url}")`, opt);
+        await ff.load();
+        document.fonts.add(ff);
+      } catch {}
+    }
     c=cv.getContext("2d"); f=fx.getContext("2d");
     drag(bar); drag(bubble, () => minimize(false));
     cv.onpointerdown=down; cv.onpointermove=move; cv.onpointerup=cv.onpointercancel=up;
@@ -169,7 +190,7 @@
     el.style.left=Math.max(4,Math.min(x,innerWidth-el.offsetWidth-4))+"px";
     el.style.top=Math.max(4,Math.min(y,innerHeight-el.offsetHeight-4))+"px";
   }
-function ui() {
+  function ui() {
     bar.classList.toggle("v",vertical);
     const q=k=>host.shadowRoot.querySelector(`[data-k="${k}"]`);
     if (SHAPES.includes(tool)) shape=tool;
@@ -187,7 +208,7 @@ function ui() {
     }
     cv.style.pointerEvents = tool==="cursor"&&!board || tool==="select" ? "none" : "auto";
     cv.style.cursor = tool==="cursor" ? "default" : "crosshair";
-    info.textContent = board ? `${bi+1}/${boards.length} · ${PAPER_LABELS[paperMode]}` : "";
+    info.textContent = board ? `${bi+1}/${boards.length}` : "";
     draw(); place();
   }
   function save() {
@@ -306,7 +327,15 @@ function ui() {
       if (fading) { temps.push({...o,at:performance.now(),pg:page()}); draw(); } else commit([...page().items,o]);
     }
   }
-  function textW(o) { c.save(); c.font=`bold ${Math.max(16,o.size*4)}px Arial`; const w=c.measureText(o.text).width; c.restore(); return w; }
+
+  function textW(o) {
+    c.save();
+    c.font = noteFont(o.size);
+    const w = c.measureText(o.text).width;
+    c.restore();
+    return w;
+  }
+
   function hit(o,q) {
     const r=size*2+6;
     const seg=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy)};
@@ -329,20 +358,23 @@ function ui() {
     if (left.length!==page().items.length) { page().items=left; draw(); }
   }
 
-  function typeAt(e,p) {
+  function typeAt(e, p) {
     box?.blur();
-    const el=box=document.createElement("input"), target=page(), style={color,size};
-    el.className="float"; el.placeholder="Type, then press Enter";
-    el.style.cssText=`left:${Math.max(8,Math.min(e.clientX,innerWidth-268))}px;top:${Math.max(8,Math.min(e.clientY-20,innerHeight-40))}px;color:${color};font:bold ${Math.max(16,size*4)}px Arial`;
-    let done=false;
-    const finish=keep=>{
-      if (done) return; done=true;
-      const text=el.value.trim(); el.remove(); box=null;
-      if (keep && text && target===page()) commit([...target.items,{t:"text",p:[p],text,...style}]);
+    const el = box = document.createElement("input"), target = page(), style = { color, size };
+    const fontSize = Math.max(16, size * 4);
+    el.className = "float";
+    el.style.cssText = `left:${Math.max(8, Math.min(e.clientX, innerWidth - 40))}px;top:${Math.max(8, Math.min(e.clientY - fontSize * 0.7, innerHeight - fontSize - 12))}px;color:${color};caret-color:${color};font:${noteFont(size)};font-family:${NOTE_FONT};width:${Math.max(24, fontSize * 1.2)}px`;
+    let done = false;
+    const syncW = () => { el.style.width = Math.max(24, el.value.length * fontSize * 0.65 + fontSize * 0.7) + "px"; };
+    const finish = keep => {
+      if (done) return; done = true;
+      const text = el.value.trim(); el.remove(); box = null;
+      if (keep && text && target === page()) commit([...target.items, { t: "text", p: [p], text, ...style }]);
     };
-    el.onblur=()=>finish(true);
-    el.onkeydown=k=>{ k.stopPropagation(); if (k.key==="Enter") finish(true); if (k.key==="Escape") finish(false); };
-    el.onkeyup=el.onkeypress=k=>k.stopPropagation();
+    el.oninput = syncW;
+    el.onblur = () => finish(true);
+    el.onkeydown = k => { k.stopPropagation(); if (k.key === "Enter") finish(true); if (k.key === "Escape") finish(false); };
+    el.onkeyup = el.onkeypress = k => k.stopPropagation();
     host.shadowRoot.append(el); el.focus();
   }
   async function sessions(show) {
@@ -459,7 +491,7 @@ function ui() {
       if (o.t==="rect") c.rect(a[0],a[1],b[0]-a[0],b[1]-a[1]);
       if (o.t==="ellipse") c.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(b[0]-a[0])/2,Math.abs(b[1]-a[1])/2,0,0,7);
       if (o.t==="hl") { c.globalAlpha=.4; c.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1]); }
-      else if (o.t==="text") { c.font=`bold ${Math.max(16,o.size*4)}px Arial`; c.fillText(o.text,...a); }
+      else if (o.t==="text") { c.font=noteFont(o.size); c.fillText(o.text,...a); }
       else if (o.t==="number") {
         const r=10+o.size; c.arc(...a,r,0,7); c.fill();
         c.lineWidth=2; c.strokeStyle="#fff"; c.stroke();
